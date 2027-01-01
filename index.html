@@ -91,6 +91,159 @@
         </div>
     </div>
 
+    <!-- Welcome / Disclaimer & Username Modal (Shown before entering web) -->
+    <div id="welcome-modal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-slate-950/75 backdrop-blur-md p-4 no-print">
+        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl max-w-lg w-full border border-slate-200 dark:border-slate-800 overflow-hidden animate-slide-in">
+            <div class="bg-gradient-to-br from-brand-600 via-emerald-600 to-teal-700 px-6 py-5 text-white">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center text-2xl shrink-0">📢</div>
+                    <div>
+                        <h2 class="text-lg sm:text-xl font-extrabold tracking-tight">Lưu ý trước khi vào học</h2>
+                        <p class="text-xs text-emerald-100 mt-0.5">GeoMaster 12 • Cùng nhau ôn tập & hoàn thiện</p>
+                    </div>
+                </div>
+            </div>
+            <div class="p-6 space-y-5">
+                <div class="rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/70 p-4 space-y-2 text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+                    <p>
+                        Đáp án và lời giải trên web mang theo <strong class="font-bold text-amber-800 dark:text-amber-300">chiều hướng cá nhân</strong>, <strong class="font-bold text-rose-600 dark:text-rose-400">không phải đáp án chính thức</strong> từ thầy cô ra đề.
+                    </p>
+                    <p>
+                        Nếu gặp câu chưa chính xác hoặc còn thắc mắc, bạn hãy bấm nút <strong class="font-semibold text-slate-900 dark:text-white">⚑ Report</strong> ngay bên cạnh câu hỏi để cùng sửa và phát triển học tập nhé!
+                    </p>
+                    <p class="text-xs text-slate-600 dark:text-slate-400 pt-1 border-t border-amber-200/70 dark:border-amber-800/50">
+                        💡 Khi một câu có đủ <strong class="font-bold text-slate-800 dark:text-slate-200">4 lượt Report</strong> từ 4 tên người dùng khác nhau, hệ thống sẽ <strong class="font-bold text-emerald-700 dark:text-emerald-400">tự động đổi đáp án cũ</strong> sang đáp án được nhiều người chọn nhất.
+                    </p>
+                </div>
+
+                <form onsubmit="handleWelcomeSubmit(event)" class="space-y-3">
+                    <div>
+                        <label for="welcome-username-input" class="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                            Nhập tên người dùng của bạn <span class="text-rose-500">*</span>
+                        </label>
+                        <input id="welcome-username-input" type="text" maxlength="30" autocomplete="off"
+                            placeholder="VD: Minh Anh 12A1, Gia Bảo..."
+                            class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-3 text-sm font-semibold text-slate-900 dark:text-white focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none transition">
+                        <p id="welcome-username-error" class="hidden text-xs font-medium text-rose-500 mt-1.5"></p>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
+                            Tên dùng để định danh người báo sai — mỗi tài khoản chỉ được report <strong>1 lần / câu</strong> để tránh spam.
+                        </p>
+                    </div>
+                    <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-brand-600 to-teal-600 hover:from-brand-700 hover:to-teal-700 text-white font-bold text-sm shadow-md hover:shadow-lg transition">
+                        Tôi đã hiểu • Bắt đầu làm bài →
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- User Profile / Switch Account Modal -->
+    <div id="user-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 no-print">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-800 animate-slide-in space-y-4">
+            <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 flex items-center justify-center text-lg font-bold">👤</div>
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900 dark:text-white">Tài khoản học tập</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Định danh khi report đáp án</p>
+                    </div>
+                </div>
+                <button onclick="toggleModal('user-modal', false)" class="w-8 h-8 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center transition">✕</button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+                <div class="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3 text-center">
+                    <div class="text-xl font-extrabold font-mono text-amber-600 dark:text-amber-400" id="user-stat-my-reports">0</div>
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Câu bạn đã report</div>
+                </div>
+                <div class="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3 text-center">
+                    <div class="text-xl font-extrabold font-mono text-emerald-600 dark:text-emerald-400" id="user-stat-auto-updated">0</div>
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Câu đã tự động sửa</div>
+                </div>
+            </div>
+
+            <form onsubmit="handleUpdateUsername(event)" class="space-y-2.5">
+                <label for="user-modal-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Tên người dùng</label>
+                <input id="user-modal-input" type="text" maxlength="30" autocomplete="off"
+                    class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-sm font-semibold focus:ring-2 focus:ring-brand-500 outline-none">
+                <p id="user-modal-error" class="hidden text-xs font-medium text-rose-500"></p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Dữ liệu report được lưu cục bộ trên trình duyệt này (kèm theo khi bạn dùng nút <strong>Xuất / Nhập file JSON</strong> để chia sẻ cùng lớp).
+                </p>
+                <div class="flex items-center justify-between pt-2">
+                    <button type="button" onclick="openWelcomeFromUserModal()" class="text-xs font-semibold text-brand-600 dark:text-brand-400 hover:underline">📢 Xem lại thông báo</button>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="toggleModal('user-modal', false)" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">Đóng</button>
+                        <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">Lưu tên</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Report Answer Modal -->
+    <div id="report-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 no-print">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-lg w-full border border-slate-200 dark:border-slate-800 overflow-hidden animate-slide-in max-h-[90vh] flex flex-col">
+            <div class="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-rose-50/70 dark:bg-rose-950/30 shrink-0">
+                <div class="flex items-center gap-3 min-w-0">
+                    <span class="w-9 h-9 rounded-xl bg-rose-100 dark:bg-rose-900/60 text-rose-600 dark:text-rose-300 flex items-center justify-center text-lg shrink-0">⚑</span>
+                    <div class="min-w-0">
+                        <h3 id="report-modal-title" class="font-bold text-slate-900 dark:text-white text-base truncate">Report đáp án</h3>
+                        <p id="report-modal-subtitle" class="text-xs text-slate-500 dark:text-slate-400">Đủ 4 người report sẽ tự động cập nhật đáp án nhiều người chọn nhất</p>
+                    </div>
+                </div>
+                <button onclick="toggleModal('report-modal', false)" class="w-8 h-8 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center transition shrink-0">✕</button>
+            </div>
+
+            <div class="p-5 space-y-4 overflow-y-auto">
+                <!-- Progress to 4 reports -->
+                <div class="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3.5 space-y-2">
+                    <div class="flex items-center justify-between gap-2 text-xs">
+                        <span class="font-semibold text-slate-700 dark:text-slate-200" id="report-progress-label">Tiến độ góp ý: 0/4 lượt</span>
+                        <span id="report-override-badge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300">✓ Đã tự động cập nhật</span>
+                    </div>
+                    <div class="h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                        <div id="report-progress-bar" class="h-full bg-gradient-to-r from-amber-500 to-rose-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                    <div class="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
+                        <span>Đáp án gốc: <strong id="report-original-ans" class="font-mono text-slate-700 dark:text-slate-200">—</strong></span>
+                        <span>Hiện đang dùng: <strong id="report-effective-ans" class="font-mono text-brand-700 dark:text-brand-400">—</strong></span>
+                    </div>
+                </div>
+
+                <!-- Already reported notice -->
+                <div id="report-already-banner" class="hidden rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/70 p-3 text-xs text-sky-800 dark:text-sky-200 font-medium"></div>
+
+                <!-- Report input form -->
+                <div id="report-form-wrap" class="space-y-3">
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Theo bạn, đáp án đúng là:</label>
+                        <div id="report-answer-control"></div>
+                    </div>
+                    <div>
+                        <label for="report-reason-input" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Lý do / giải thích ngắn (không bắt buộc)</label>
+                        <textarea id="report-reason-input" rows="2" maxlength="300" placeholder="VD: Theo SGK trang..., hoặc cách tính là..." class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2.5 text-sm focus:ring-2 focus:ring-rose-500 outline-none"></textarea>
+                    </div>
+                </div>
+
+                <!-- Vote summary & recent reports list -->
+                <div id="report-tally-section" class="hidden space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Thống kê lượt report</h4>
+                    <div id="report-tally-chips" class="flex flex-wrap gap-1.5"></div>
+                    <div id="report-history-list" class="space-y-1.5 max-h-40 overflow-y-auto pr-1 pt-1"></div>
+                </div>
+            </div>
+
+            <div class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex items-center justify-between gap-2 shrink-0">
+                <span class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Người gửi: <strong id="report-current-user" class="text-slate-700 dark:text-slate-200">—</strong></span>
+                <div class="flex gap-2 shrink-0">
+                    <button onclick="toggleModal('report-modal', false)" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-200/80 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">Đóng</button>
+                    <button id="report-submit-btn" onclick="submitReport()" class="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition">⚑ Gửi report</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Note Modal -->
     <div id="note-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
         <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-800 animate-slide-in">
@@ -147,6 +300,10 @@
 
                 <button onclick="toggleModal('calc-modal', true)" class="h-9 px-2.5 sm:px-3 rounded-xl bg-slate-100/90 hover:bg-slate-200 dark:bg-slate-800/90 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition" title="Máy tính Địa lí">
                     <span>🧮</span><span class="hidden xl:inline">Máy tính</span>
+                </button>
+
+                <button onclick="openUserModal()" id="user-profile-btn" class="h-9 px-2.5 sm:px-3 rounded-xl bg-slate-100/90 hover:bg-slate-200 dark:bg-slate-800/90 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition max-w-[140px]" title="Tên người dùng & Báo sai">
+                    <span>👤</span><span id="header-username" class="truncate">Chưa đặt tên</span>
                 </button>
 
                 <button onclick="toggleTheme()" id="theme-btn" class="w-9 h-9 rounded-xl bg-slate-100/90 hover:bg-slate-200 dark:bg-slate-800/90 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 flex items-center justify-center transition" title="Chế độ Sáng / Tối">🌙</button>

@@ -410,7 +410,7 @@ const TOPICS_DATA = [
             [10,'B',"Tỉ lệ dân thành thị nước ta tăng trong những năm gần đây chủ yếu do",["cơ sở hạ tầng đô thị phát triển.","quá trình công nghiệp hóa.","gia tăng dân số tự nhiên ở thành thị cao.","di dân từ nông thôn ra thành thị."]],
             [11,'D',"Để giảm thiểu ảnh hưởng tiêu cực của đô thị hóa, nước ta cần",["giảm bớt tốc độ đô thị hóa.","hạn chế di dân ra thành thị.","mở rộng lối sống nông thôn.","gắn liền với công nghiệp hóa."]],
             [12,'A',"Tác động tích cực của đô thị hóa đến chuyển dịch cơ cấu kinh tế ở nước ta là",["thúc đẩy công nghiệp và dịch vụ phát triển.","làm thay đổi sự phân bố dân cư và lao động.","tăng nhanh cả về số lượng và quy mô đô thị.","tạo nhiều việc làm và thu nhập cho nhân dân."]],
-            [13,'D',"Nguyên nhân chủ yếu dẫn đến sự phân bố **không** đều của mạng lưới đô thị của nước ta là",["quy mô dân số và trình độ phát triển nông nghiệp.","điều kiện CSHT và CSVC kinh tế.","trình độ phát triển kinh tế và tính chất nền kinh tế.","quá trình CNH và phát triển nền kinh tế."]],
+            [13,'C',"Nguyên nhân chủ yếu dẫn đến sự phân bố **không** đều của mạng lưới đô thị của nước ta là",["quy mô dân số và trình độ phát triển nông nghiệp.","điều kiện CSHT và CSVC kinh tế.","trình độ phát triển kinh tế và tính chất nền kinh tế.","quá trình CNH và phát triển nền kinh tế."]],
             [14,'D',"Giải pháp chủ yếu để đẩy nhanh quá trình đô thị hóa ở nước ta là",["phát triển giao thông vận tải và dịch vụ hạ tầng đô thị.","phát triển các hoạt động phi nông nghiệp ở nông thôn.","tăng số lượng và mở rộng địa giới hành chính các đô thị.","chuyển dịch cơ cấu kinh tế theo hướng công nghiệp hóa."]],
             [15,'D',"Các đô thị lớn ở nước ta có sức hút đối với dân cư nông thôn chủ yếu do",["nhiều tài nguyên thiên nhiên, đông dân.","cơ sở vật chất tốt, môi trường ít ô nhiễm.","mức sống cao, nghề thủ công phát triển.","ngành nghề đa dạng, thu nhập cao hơn."]]
         ],
@@ -573,7 +573,7 @@ const TOPICS_DATA = [
         mcq: [
             [1,'A',"Nuôi trồng thủy sản ở nước ta hiện nay",["đa dạng về đối tượng nuôi.","hoàn toàn nuôi công nghiệp.","sản lượng có xu hướng giảm.","tập trung ở các hồ thủy điện."]],
             [2,'C',"Khai thác thủy sản ở nước ta hiện nay",["chỉ tập trung ở các sông lớn.","sản lượng lớn hơn nuôi trồng.","đang đẩy mạnh đánh bắt xa bờ.","chưa cải tiến về phương tiện."]],
-            [3,'C',"Biện pháp quan trọng nhất để bảo vệ tài nguyên rừng ở nước ta hiện nay là",["hạn chế tình trạng du cư.","trồng rừng trên đất trống, đồi trọc.","triển khai Luật Lâm nghiệp.","giao quyền sử dụng, bảo vệ rừng."]],
+            [3,'D',"Biện pháp quan trọng nhất để bảo vệ tài nguyên rừng ở nước ta hiện nay là",["hạn chế tình trạng du cư.","trồng rừng trên đất trống, đồi trọc.","triển khai Luật Lâm nghiệp.","giao quyền sử dụng, bảo vệ rừng."]],
             [4,'D',"Vùng nào sau đây có sản lượng thủy sản nuôi trồng lớn nhất nước ta?",["Duyên hải Nam Trung Bộ.","Đông Nam Bộ.","Đồng bằng sông Hồng.","Đồng bằng sông Cửu Long."]],
             [5,'A',"Vùng nào sau đây có nhiều điều kiện thuận lợi nhất để nuôi trồng thủy sản?",["Đồng bằng sông Cửu Long.","Bắc Trung Bộ.","Duyên hải Nam Trung Bộ.","Trung du miền núi Bắc Bộ."]],
             [6,'D',"Điều kiện tự nhiên thuận lợi cho việc phát triển nuôi trồng thủy sản ở nước ta là",["đường bờ biển dài, nhiều ngư trường.","nhiều sông suối, chế độ nước theo mùa.","có nhiều hồ thủy điện, nhiều thác ghềnh.","nhiều sông, ao hồ, bãi triều, vũng, vịnh."]],
@@ -771,6 +771,10 @@ const TOPICS_DATA = [
                 ans: { a: true, b: true, c: false, d: false }, notes: {}
             }
         ],
-        short: []
+        short: [
+            { num: 1, text: "Cho bảng số liệu:\n**Sản lượng gạo xay xát và đường kính của nước ta, giai đoạn 2015 – 2020** *(Đv: Nghìn tấn)*\n| Sản phẩm | 2015 | 2017 | 2019 | 2020 |\n| Gạo xay xát | 40 770 | 39 326 | 42 658,6 | 43 530,1 |\n| Đường kính | 1 842,1 | 1 747,5 | 1 853,6 | 1 711 |\n*(Nguồn: Niên giám thống kê Việt Nam 2021, NXB Thống kê, 2022)*\nCho biết tốc độ tăng trưởng sản lượng gạo xay xát năm 2020 so với năm 2015 (coi năm 2015 = 100%) lớn hơn tốc độ tăng trưởng của đường kính là bao nhiêu %? *(làm tròn kết quả đến 1 chữ số thập phân của %)*", ans: "13,9", unit: "%", explanation: "Gạo xay xát: (43 530,1 / 40 770) × 100% ≈ 106,77%; Đường kính: (1 711 / 1 842,1) × 100% ≈ 92,88%; Chênh lệch: 106,77% - 92,88% = 13,89% ≈ 13,9%" },
+            { num: 2, text: "Cho bảng số liệu:\n**Sản lượng điện của nước ta, giai đoạn 2010 – 2021**\n| Năm | 2010 | 2015 | 2020 | 2021 |\n| Điện *(tỉ kWh)* | 91,7 | 157,9 | 231,5 | 244,9 |\n*(Nguồn: Niên giám Thống kê Việt Nam năm 2021, NXB Thống kê, 2022)*\nCăn cứ vào bảng số liệu trên, tính tốc độ tăng trưởng sản lượng điện của nước ta năm 2021 so với năm 2010 (coi năm 2010 = 100%). *(làm tròn kết quả đến hàng đơn vị của %)*", ans: "267", unit: "%", explanation: "Tốc độ tăng trưởng sản lượng điện: (244,9 / 91,7) × 100% ≈ 267,07% ≈ 267%" },
+            { num: 3, text: "Cho bảng số liệu:\n**Sản lượng sữa tươi của nước ta, giai đoạn 2010 – 2021**\n| Năm | 2010 | 2015 | 2020 | 2021 |\n| Sữa tươi *(triệu lít)* | 520,6 | 1 027,9 | 1 296,8 | 1 288,2 |\n*(Nguồn: Niên giám thống kê năm 2016, 2022)*\nCho biết sản lượng sữa tươi năm 2021 gấp mấy lần sản lượng sữa tươi năm 2010 *(làm tròn kết quả đến một chữ số thập phân)*", ans: "2,5", unit: "lần", explanation: "Tỉ số sản lượng sữa tươi: 1 288,2 / 520,6 ≈ 2,47 ≈ 2,5 lần" }
+        ]
     }
 ];

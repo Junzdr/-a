@@ -5,6 +5,9 @@
 const STORAGE_KEY = 'geomaster12_progress_v2';
 const EXAM_STORAGE_KEY = 'geomaster12_exam_v1';
 const THEME_STORAGE_KEY = 'geomaster12_theme';
+const USER_STORAGE_KEY = 'geomaster12_user_v1';
+const REPORT_STORAGE_KEY = 'geomaster12_reports_v1';
+const REPORT_THRESHOLD = 4;
 
 const EXAM_FORMAT = {
     mcq: 16,   // 16 × 0.25 = 4.0đ
@@ -37,6 +40,15 @@ const state = {
 
     // Modal ghi chú
     activeNoteKey: null,
+
+    // Người dùng & thông báo đầu trang
+    username: '',
+    disclaimerAccepted: false,
+
+    // Báo sai đáp án (Report) & tự động sửa khi đủ 4 lượt
+    reports: {},         // { [qKey]: [{ userKey, displayName, suggestedAnswer, answerSignature, reason, createdAt }] }
+    answerOverrides: {}, // { [qKey]: { answer, voteCount, totalReports, originalAnswer, updatedAt } }
+    activeReport: null,
 
     // Trạng thái Đề thi ngẫu nhiên
     examSelectedTopics: [],
@@ -121,6 +133,509 @@ function loadTheme() {
         const btn = document.getElementById('theme-btn');
         if (btn) btn.textContent = isDark ? '☀️' : '🌙';
     } catch (e) { /* ignore */ }
+}
+
+function normalizeUsernameKey(name) {
+    return String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function saveUserStorage() {
+    try {
+        localStorage.setItem(USER_STORAGE_KEY, JSON.stringify({
+            username: state.username,
+            disclaimerAccepted: state.disclaimerAccepted
+        }));
+    } catch (e) { /* ignore */ }
+}
+
+function loadUserStorage() {
+    try {
+        const raw = localStorage.getItem(USER_STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        state.username = typeof parsed.username === 'string' ? parsed.username.trim().replace(/\s+/g, ' ') : '';
+        state.disclaimerAccepted = Boolean(parsed.disclaimerAccepted);
+    } catch (e) { /* ignore */ }
+}
+
+function saveReportStorage() {
+    try {
+        localStorage.setItem(REPORT_STORAGE_KEY, JSON.stringify({
+            reports: state.reports,
+            answerOverrides: state.answerOverrides
+        }));
+    } catch (e) { /* ignore */ }
+}
+
+function loadReportStorage() {
+    try {
+        const raw = localStorage.getItem(REPORT_STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        state.reports = parsed.reports && typeof parsed.reports === 'object' ? parsed.reports : {};
+        state.answerOverrides = parsed.answerOverrides && typeof parsed.answerOverrides === 'object' ? parsed.answerOverrides : {};
+    } catch (e) { /* ignore */ }
+}
+
+// =========================================================================
+// 1B. ĐÁP ÁN HIỆU LỰC, TÀI KHOẢN & HỆ THỐNG REPORT (TỰ SỬA KHI ĐỦ 4 LƯỢT)
+// =========================================================================
+function getOriginalAnswer(topicId, type, num) {
+    const topic = getTopicById(topicId);
+    if (!topic) return null;
+    if (type === 'mcq') {
+        const item = topic.mcq.find(x => x[0] === num);
+        return item ? item[1] : null;
+    }
+    if (type === 'tf') {
+        const item = topic.tf.find(x => x.num === num);
+        return item ? { ...item.ans } : null;
+    }
+    if (type === 'short') {
+        const item = topic.short.find(x => x.num === num);
+        return item ? item.ans : null;
+    }
+    return null;
+}
+
+function getEffectiveAnswer(topicId, type, num) {
+    const qKey = getQKey(topicId, type, num);
+    const ov = state.answerOverrides[qKey];
+    if (ov && ov.answer !== undefined && ov.answer !== null) {
+        return type === 'tf' ? { ...ov.answer } : ov.answer;
+    }
+    return getOriginalAnswer(topicId, type, num);
+}
+
+function getAnswerSignature(type, ans) {
+    if (type === 'mcq') return String(ans || '').trim().toUpperCase();
+    if (type === 'tf') {
+        if (!ans || typeof ans !== 'object') return '';
+        return ['a', 'b', 'c', 'd'].map(k => (ans[k] ? '1' : '0')).join('');
+    }
+    if (type === 'short') return normalizeShortAnswer(ans);
+    return String(ans || '');
+}
+
+function formatAnswerDisplay(type, ans, unit = '') {
+    if (ans === null || ans === undefined || ans === '') return '—';
+    if (type === 'mcq') return String(ans).toUpperCase();
+    if (type === 'tf') {
+        return ['a', 'b', 'c', 'd'].map(k => `${k})${ans[k] ? 'Đ' : 'S'}`).join(' ');
+    }
+    if (type === 'short') return unit ? `${ans} ${unit}` : String(ans);
+    return String(ans);
+}
+
+function hasUserReported(qKey) {
+    const uKey = normalizeUsernameKey(state.username);
+    if (!uKey) return false;
+    const list = state.reports[qKey];
+    if (!Array.isArray(list)) return false;
+    return list.some(r => r.userKey === uKey);
+}
+
+function updateHeaderUserUI() {
+    const el = document.getElementById('header-username');
+    if (el) el.textContent = state.username || 'Chưa đặt tên';
+}
+
+function showWelcomeModal() {
+    const input = document.getElementById('welcome-username-input');
+    const err = document.getElementById('welcome-username-error');
+    if (input) input.value = state.username || '';
+    if (err) {
+        err.textContent = '';
+        err.classList.add('hidden');
+    }
+    toggleModal('welcome-modal', true);
+    setTimeout(() => { if (input) input.focus(); }, 60);
+}
+
+function validateUsername(raw) {
+    const clean = String(raw || '').trim().replace(/\s+/g, ' ');
+    if (clean.length < 2) return { ok: false, msg: 'Vui lòng nhập tên người dùng ít nhất 2 ký tự.' };
+    if (clean.length > 30) return { ok: false, msg: 'Tên người dùng tối đa 30 ký tự.' };
+    return { ok: true, value: clean };
+}
+
+function handleWelcomeSubmit(event) {
+    event.preventDefault();
+    const input = document.getElementById('welcome-username-input');
+    const err = document.getElementById('welcome-username-error');
+    const check = validateUsername(input.value);
+    if (!check.ok) {
+        err.textContent = check.msg;
+        err.classList.remove('hidden');
+        input.focus();
+        return;
+    }
+    state.username = check.value;
+    state.disclaimerAccepted = true;
+    saveUserStorage();
+    updateHeaderUserUI();
+    toggleModal('welcome-modal', false);
+    showToast(`Chào mừng ${state.username}! Chúc bạn ôn tập hiệu quả 🌱`, 'success');
+}
+
+function openUserModal() {
+    const input = document.getElementById('user-modal-input');
+    const err = document.getElementById('user-modal-error');
+    if (input) input.value = state.username || '';
+    if (err) {
+        err.textContent = '';
+        err.classList.add('hidden');
+    }
+    const uKey = normalizeUsernameKey(state.username);
+    const myCount = uKey
+        ? Object.values(state.reports).filter(list => Array.isArray(list) && list.some(r => r.userKey === uKey)).length
+        : 0;
+    const autoCount = Object.keys(state.answerOverrides).length;
+    const myEl = document.getElementById('user-stat-my-reports');
+    const autoEl = document.getElementById('user-stat-auto-updated');
+    if (myEl) myEl.textContent = myCount;
+    if (autoEl) autoEl.textContent = autoCount;
+    toggleModal('user-modal', true);
+}
+
+function handleUpdateUsername(event) {
+    event.preventDefault();
+    const input = document.getElementById('user-modal-input');
+    const err = document.getElementById('user-modal-error');
+    const check = validateUsername(input.value);
+    if (!check.ok) {
+        err.textContent = check.msg;
+        err.classList.remove('hidden');
+        input.focus();
+        return;
+    }
+    state.username = check.value;
+    state.disclaimerAccepted = true;
+    saveUserStorage();
+    updateHeaderUserUI();
+    toggleModal('user-modal', false);
+    showToast(`Đã cập nhật tên người dùng: ${state.username}`, 'success');
+}
+
+function openWelcomeFromUserModal() {
+    toggleModal('user-modal', false);
+    showWelcomeModal();
+}
+
+function renderReportButton(topicId, type, num) {
+    const qKey = getQKey(topicId, type, num);
+    const count = Array.isArray(state.reports[qKey]) ? state.reports[qKey].length : 0;
+    const hasOverride = Boolean(state.answerOverrides[qKey]);
+    const reportedByMe = hasUserReported(qKey);
+
+    let cls = 'text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40';
+    if (hasOverride) {
+        cls = 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60';
+    } else if (reportedByMe) {
+        cls = 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60';
+    } else if (count > 0) {
+        cls = 'text-rose-600 dark:text-rose-400 bg-rose-50/80 dark:bg-rose-950/30';
+    }
+
+    const badge = count > 0 ? `<span class="font-mono text-[10px] font-bold">${count}/${REPORT_THRESHOLD}</span>` : '';
+    return `<button onclick="openReportModal(${topicId}, '${type}', ${num})" class="px-1.5 py-1 rounded-lg text-xs inline-flex items-center gap-1 transition no-print ${cls}" title="Report đáp án / Góp ý sửa lỗi"><span>⚑</span>${badge}</button>`;
+}
+
+function renderOverrideBadge(qKey, type, unit = '') {
+    const ov = state.answerOverrides[qKey];
+    if (!ov) return '';
+    return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70" title="Tự động cập nhật sau ${ov.totalReports} lượt report (đáp án gốc: ${escapeHtml(formatAnswerDisplay(type, ov.originalAnswer, unit))})">✓ Đã sửa (${ov.voteCount}/${ov.totalReports})</span>`;
+}
+
+function recomputeReportOverride(qKey) {
+    const list = state.reports[qKey];
+    if (!Array.isArray(list) || list.length < REPORT_THRESHOLD) return { updated: false };
+
+    const { topicId, type, num } = parseQKey(qKey);
+    const originalAnswer = getOriginalAnswer(topicId, type, num);
+
+    const tally = {};
+    list.forEach((r, idx) => {
+        const sig = r.answerSignature || getAnswerSignature(type, r.suggestedAnswer);
+        if (!sig) return;
+        if (!tally[sig]) {
+            tally[sig] = { count: 0, lastIdx: idx, answer: r.suggestedAnswer };
+        }
+        tally[sig].count++;
+        tally[sig].lastIdx = idx;
+        tally[sig].answer = r.suggestedAnswer;
+    });
+
+    const entries = Object.values(tally);
+    if (!entries.length) return { updated: false };
+
+    entries.sort((a, b) => (b.count - a.count) || (b.lastIdx - a.lastIdx));
+    const winner = entries[0];
+    const prevSig = state.answerOverrides[qKey]
+        ? getAnswerSignature(type, state.answerOverrides[qKey].answer)
+        : getAnswerSignature(type, originalAnswer);
+    const winSig = getAnswerSignature(type, winner.answer);
+
+    state.answerOverrides[qKey] = {
+        answer: type === 'tf' ? { ...winner.answer } : winner.answer,
+        voteCount: winner.count,
+        totalReports: list.length,
+        originalAnswer: type === 'tf' ? { ...originalAnswer } : originalAnswer,
+        updatedAt: Date.now()
+    };
+
+    // Đồng bộ lại trạng thái đúng/sai cho câu đã chấm (nếu người dùng đã làm)
+    if (isQuestionGraded(topicId, qKey)) {
+        const ev = evaluateQuestion(topicId, type, num);
+        if (ev.status === 'correct' && state.mistakes[qKey]) {
+            state.mistakes[qKey].mastered = true;
+        } else if (ev.status === 'wrong') {
+            if (!state.mistakes[qKey]) {
+                state.mistakes[qKey] = { wrongCount: 1, mastered: false, lastWrongAt: Date.now() };
+            } else {
+                state.mistakes[qKey].mastered = false;
+            }
+        }
+    }
+
+    return {
+        updated: true,
+        changed: winSig !== prevSig,
+        winnerAnswer: winner.answer,
+        voteCount: winner.count,
+        totalReports: list.length
+    };
+}
+
+function openReportModal(topicId, type, num) {
+    if (!state.username) {
+        showToast('Vui lòng nhập tên người dùng trước khi report đáp án!', 'warning');
+        showWelcomeModal();
+        return;
+    }
+
+    const qKey = getQKey(topicId, type, num);
+    const effective = getEffectiveAnswer(topicId, type, num);
+    const topic = getTopicById(topicId);
+    const shortItem = type === 'short' ? topic.short.find(x => x.num === num) : null;
+    const unit = shortItem ? shortItem.unit : '';
+
+    state.activeReport = {
+        topicId,
+        type,
+        num,
+        qKey,
+        unit,
+        selectedMcq: type === 'mcq' ? '' : null,
+        selectedTf: type === 'tf' ? { ...effective } : null
+    };
+
+    const partName = type === 'mcq' ? 'Phần I' : (type === 'tf' ? 'Phần II' : 'Phần III');
+    document.getElementById('report-modal-title').textContent = `Report • Chuyên đề ${topicId} (${partName} - Câu ${num})`;
+    document.getElementById('report-current-user').textContent = state.username;
+    document.getElementById('report-reason-input').value = '';
+
+    renderReportModalContent();
+    toggleModal('report-modal', true);
+}
+
+function selectReportMcq(letter) {
+    if (!state.activeReport || state.activeReport.type !== 'mcq') return;
+    state.activeReport.selectedMcq = letter;
+    renderReportAnswerControl();
+}
+
+function selectReportTf(subKey, boolVal) {
+    if (!state.activeReport || state.activeReport.type !== 'tf') return;
+    state.activeReport.selectedTf[subKey] = boolVal;
+    renderReportAnswerControl();
+}
+
+function renderReportAnswerControl() {
+    const ar = state.activeReport;
+    const box = document.getElementById('report-answer-control');
+    if (!ar || !box) return;
+
+    const currentEff = getEffectiveAnswer(ar.topicId, ar.type, ar.num);
+
+    if (ar.type === 'mcq') {
+        box.innerHTML = `<div class="grid grid-cols-4 gap-2">${['A', 'B', 'C', 'D'].map(opt => {
+            const isSel = ar.selectedMcq === opt;
+            const isCur = currentEff === opt;
+            const cls = isSel
+                ? 'bg-rose-600 border-rose-600 text-white shadow-sm'
+                : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-rose-400';
+            return `<button type="button" onclick="selectReportMcq('${opt}')" class="py-2.5 rounded-xl border font-extrabold text-sm transition flex flex-col items-center justify-center ${cls}">
+                <span>${opt}</span>
+                ${isCur ? `<span class="text-[9px] font-medium ${isSel ? 'text-rose-100' : 'text-slate-400'}">Hiện tại</span>` : ''}
+            </button>`;
+        }).join('')}</div>`;
+    } else if (ar.type === 'tf') {
+        const tfItem = getTopicById(ar.topicId).tf.find(x => x.num === ar.num);
+        box.innerHTML = `<div class="space-y-2">${['a', 'b', 'c', 'd'].map(sub => {
+            const val = ar.selectedTf[sub];
+            return `<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+                <div class="text-xs text-slate-700 dark:text-slate-200 leading-snug flex-1 line-clamp-2"><strong class="text-brand-700 dark:text-brand-400 mr-1">${sub})</strong>${escapeHtml(tfItem.subs[sub])}</div>
+                <div class="flex gap-1 shrink-0">
+                    <button type="button" onclick="selectReportTf('${sub}', true)" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold transition ${val === true ? 'bg-emerald-500 border-emerald-500 text-white' : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'}">Đúng</button>
+                    <button type="button" onclick="selectReportTf('${sub}', false)" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold transition ${val === false ? 'bg-rose-500 border-rose-500 text-white' : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'}">Sai</button>
+                </div>
+            </div>`;
+        }).join('')}</div>`;
+    } else {
+        box.innerHTML = `<div class="relative">
+            <input id="report-short-input" type="text" placeholder="Nhập đáp án số bạn cho là đúng..." class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 pr-16 text-sm font-semibold focus:ring-2 focus:ring-rose-500 outline-none">
+            <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-slate-400">${escapeHtml(ar.unit)}</span>
+        </div>`;
+    }
+}
+
+function renderReportModalContent() {
+    const ar = state.activeReport;
+    if (!ar) return;
+    const { topicId, type, num, qKey, unit } = ar;
+    const list = Array.isArray(state.reports[qKey]) ? state.reports[qKey] : [];
+    const count = list.length;
+    const orig = getOriginalAnswer(topicId, type, num);
+    const eff = getEffectiveAnswer(topicId, type, num);
+    const ov = state.answerOverrides[qKey];
+    const already = hasUserReported(qKey);
+
+    document.getElementById('report-progress-label').textContent = count >= REPORT_THRESHOLD
+        ? `Đã đạt ${count}/${REPORT_THRESHOLD} lượt report (tự động cập nhật đang bật)`
+        : `Tiến độ góp ý: ${count}/${REPORT_THRESHOLD} lượt report`;
+    document.getElementById('report-progress-bar').style.width = `${Math.min(100, (count / REPORT_THRESHOLD) * 100)}%`;
+    document.getElementById('report-progress-bar').className = count >= REPORT_THRESHOLD
+        ? 'h-full bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full transition-all duration-300'
+        : 'h-full bg-gradient-to-r from-amber-500 to-rose-500 rounded-full transition-all duration-300';
+
+    document.getElementById('report-override-badge').classList.toggle('hidden', !ov);
+    document.getElementById('report-original-ans').textContent = formatAnswerDisplay(type, orig, unit);
+    document.getElementById('report-effective-ans').textContent = formatAnswerDisplay(type, eff, unit);
+
+    const alreadyBanner = document.getElementById('report-already-banner');
+    const formWrap = document.getElementById('report-form-wrap');
+    const submitBtn = document.getElementById('report-submit-btn');
+
+    if (already) {
+        const myEntry = list.find(r => r.userKey === normalizeUsernameKey(state.username));
+        alreadyBanner.textContent = `Tài khoản "${state.username}" đã report câu này rồi (đề xuất: ${formatAnswerDisplay(type, myEntry.suggestedAnswer, unit)}). Mỗi người dùng chỉ được report 1 lần trên mỗi câu.`;
+        alreadyBanner.classList.remove('hidden');
+        formWrap.classList.add('hidden');
+        submitBtn.classList.add('hidden');
+    } else {
+        alreadyBanner.classList.add('hidden');
+        formWrap.classList.remove('hidden');
+        submitBtn.classList.remove('hidden');
+        renderReportAnswerControl();
+    }
+
+    const tallySection = document.getElementById('report-tally-section');
+    const tallyChips = document.getElementById('report-tally-chips');
+    const historyList = document.getElementById('report-history-list');
+
+    if (list.length === 0) {
+        tallySection.classList.add('hidden');
+    } else {
+        tallySection.classList.remove('hidden');
+        const counts = {};
+        list.forEach(r => {
+            const sig = r.answerSignature || getAnswerSignature(type, r.suggestedAnswer);
+            if (!counts[sig]) counts[sig] = { label: formatAnswerDisplay(type, r.suggestedAnswer, unit), count: 0 };
+            counts[sig].count++;
+        });
+        const sorted = Object.values(counts).sort((a, b) => b.count - a.count);
+        tallyChips.innerHTML = sorted.map((item, idx) => `
+            <span class="px-2.5 py-1 rounded-lg text-xs font-semibold ${idx === 0 && count >= REPORT_THRESHOLD ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'}">
+                <span class="font-mono font-bold">${escapeHtml(item.label)}</span>: ${item.count} lượt
+            </span>
+        `).join('');
+
+        historyList.innerHTML = list.slice().reverse().map(r => {
+            const dt = new Date(r.createdAt);
+            const timeStr = `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')} ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+            return `
+                <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 text-xs">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(r.displayName)}</span>
+                        <span class="text-[10px] text-slate-400 shrink-0">${timeStr}</span>
+                    </div>
+                    <div class="mt-0.5 text-slate-600 dark:text-slate-300">
+                        Đề xuất: <strong class="font-mono text-rose-600 dark:text-rose-400">${escapeHtml(formatAnswerDisplay(type, r.suggestedAnswer, unit))}</strong>
+                        ${r.reason ? ` — <span>${escapeHtml(r.reason)}</span>` : ''}
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+}
+
+function submitReport() {
+    const ar = state.activeReport;
+    if (!ar) return;
+    if (!state.username) {
+        toggleModal('report-modal', false);
+        showWelcomeModal();
+        return;
+    }
+
+    const { topicId, type, num, qKey, unit } = ar;
+    const uKey = normalizeUsernameKey(state.username);
+
+    if (hasUserReported(qKey)) {
+        showToast(`Bạn (${state.username}) đã report câu này rồi!`, 'warning');
+        renderReportModalContent();
+        return;
+    }
+
+    let suggestedAnswer = null;
+    if (type === 'mcq') {
+        if (!ar.selectedMcq) {
+            showToast('Vui lòng chọn đáp án A, B, C hoặc D bạn cho là đúng!', 'warning');
+            return;
+        }
+        suggestedAnswer = ar.selectedMcq;
+    } else if (type === 'tf') {
+        suggestedAnswer = { ...ar.selectedTf };
+    } else {
+        const input = document.getElementById('report-short-input');
+        const val = input ? input.value.trim() : '';
+        if (!val) {
+            showToast('Vui lòng nhập đáp án số bạn cho là đúng!', 'warning');
+            if (input) input.focus();
+            return;
+        }
+        suggestedAnswer = val;
+    }
+
+    const reason = (document.getElementById('report-reason-input').value || '').trim();
+    if (!Array.isArray(state.reports[qKey])) state.reports[qKey] = [];
+
+    state.reports[qKey].push({
+        userKey: uKey,
+        displayName: state.username,
+        suggestedAnswer,
+        answerSignature: getAnswerSignature(type, suggestedAnswer),
+        reason,
+        createdAt: Date.now()
+    });
+
+    const outcome = recomputeReportOverride(qKey);
+    saveReportStorage();
+    saveToLocalStorage();
+    refreshAllUI();
+    renderReportModalContent();
+
+    if (outcome.updated) {
+        const winnerStr = formatAnswerDisplay(type, outcome.winnerAnswer, unit);
+        showToast(
+            `Đã đạt ${outcome.totalReports} lượt report! Đáp án câu này đã tự động sửa thành ${winnerStr} (${outcome.voteCount}/${outcome.totalReports} lượt chọn).`,
+            'success'
+        );
+    } else {
+        const count = state.reports[qKey].length;
+        showToast(`Đã gửi report (${count}/${REPORT_THRESHOLD}). Cảm ơn bạn đã đóng góp!`, 'info');
+    }
 }
 
 // =========================================================================
@@ -215,18 +730,18 @@ function evaluateQuestion(topicId, type, num, answerOverride) {
 
     if (type === 'mcq') {
         if (!userAns) return { status: 'unanswered', score: 0, maxScore: 0.25 };
-        const item = topic.mcq.find(x => x[0] === num);
-        const ok = userAns === item[1];
+        const correct = getEffectiveAnswer(topicId, 'mcq', num);
+        const ok = userAns === correct;
         return { status: ok ? 'correct' : 'wrong', score: ok ? 0.25 : 0, maxScore: 0.25 };
     }
     if (type === 'tf') {
-        const item = topic.tf.find(x => x.num === num);
+        const correctAns = getEffectiveAnswer(topicId, 'tf', num);
         if (!userAns || Object.keys(userAns).length === 0) {
             return { status: 'unanswered', score: 0, maxScore: 1.0, correctSubs: 0 };
         }
         let correctSubs = 0;
         ['a', 'b', 'c', 'd'].forEach(k => {
-            if (userAns[k] === item.ans[k]) correctSubs++;
+            if (userAns[k] === correctAns[k]) correctSubs++;
         });
         const scoreMap = { 0: 0, 1: 0.1, 2: 0.25, 3: 0.5, 4: 1.0 };
         const score = scoreMap[correctSubs];
@@ -235,8 +750,8 @@ function evaluateQuestion(topicId, type, num, answerOverride) {
     }
     if (type === 'short') {
         if (!userAns || String(userAns).trim() === '') return { status: 'unanswered', score: 0, maxScore: 0.25 };
-        const item = topic.short.find(x => x.num === num);
-        const ok = isShortCorrect(userAns, item.ans);
+        const correctAns = getEffectiveAnswer(topicId, 'short', num);
+        const ok = isShortCorrect(userAns, correctAns);
         return { status: ok ? 'correct' : 'wrong', score: ok ? 0.25 : 0, maxScore: 0.25 };
     }
     return { status: 'unanswered', score: 0, maxScore: 0 };
@@ -865,7 +1380,8 @@ function renderExamView() {
 function renderExamMcqCard(ref, displayNum, exam) {
     const topic = getTopicById(ref.topicId);
     const item = topic.mcq.find(x => x[0] === ref.num);
-    const [, correct, questionText, options] = item;
+    const [, , questionText, options] = item;
+    const correct = getEffectiveAnswer(ref.topicId, 'mcq', ref.num);
     const userAns = exam.answers[ref.qKey];
     const graded = exam.submitted;
     const isCorrect = userAns === correct;
@@ -887,13 +1403,17 @@ function renderExamMcqCard(ref, displayNum, exam) {
                     <span class="inline-flex items-center gap-1.5 mr-1.5 align-middle">
                         <span class="font-extrabold text-brand-700 dark:text-brand-400">Câu ${displayNum}.</span>
                         ${graded ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">CĐ ${ref.topicId}</span>` : ''}
+                        ${renderOverrideBadge(ref.qKey, 'mcq')}
                     </span>
                     <span class="font-medium">${escapeHtml(questionText).replace(/\*\*(.*?)\*\*/g, '<strong class="font-extrabold underline decoration-rose-400">$1</strong>')}</span>
                     ${graded ? (isCorrect
                         ? `<span class="ml-2 inline-block text-xs font-bold text-emerald-600 dark:text-emerald-400">✓ Chính xác</span>`
                         : `<span class="ml-2 inline-block text-xs font-bold text-rose-600 dark:text-rose-400">✕ Đáp án đúng: ${correct}</span>`) : ''}
                 </div>
-                <button onclick="toggleFlag('${ref.qKey}')" class="p-1.5 rounded-lg text-xs hover:bg-slate-200 dark:hover:bg-slate-700 no-print ${isFlagged ? 'text-amber-500' : 'text-slate-400'}" title="Gắn cờ ôn lại">🚩</button>
+                <div class="flex items-center gap-1 shrink-0 no-print">
+                    ${renderReportButton(ref.topicId, 'mcq', ref.num)}
+                    <button onclick="toggleFlag('${ref.qKey}')" class="p-1.5 rounded-lg text-xs hover:bg-slate-200 dark:hover:bg-slate-700 ${isFlagged ? 'text-amber-500' : 'text-slate-400'}" title="Gắn cờ ôn lại">🚩</button>
+                </div>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                 ${letters.map((opt, idx) => {
@@ -928,6 +1448,7 @@ function renderExamMcqCard(ref, displayNum, exam) {
 function renderExamTfCard(ref, displayNum, exam) {
     const topic = getTopicById(ref.topicId);
     const item = topic.tf.find(x => x.num === ref.num);
+    const correctAns = getEffectiveAnswer(ref.topicId, 'tf', ref.num);
     const userAns = exam.answers[ref.qKey] || {};
     const graded = exam.submitted;
     const isFlagged = Boolean(state.flags[ref.qKey]);
@@ -937,12 +1458,16 @@ function renderExamTfCard(ref, displayNum, exam) {
     return `
         <div id="${domId}" class="question-card rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
                     <span class="font-extrabold text-sm sm:text-base text-sky-700 dark:text-sky-400">Câu ${displayNum}</span>
                     ${graded ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">CĐ ${ref.topicId}</span>` : ''}
+                    ${renderOverrideBadge(ref.qKey, 'tf')}
                     ${graded ? `<span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${evalRes.correctSubs === 4 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300'}">Đúng ${evalRes.correctSubs}/4 ý (${evalRes.score}đ)</span>` : ''}
                 </div>
-                <button onclick="toggleFlag('${ref.qKey}')" class="p-1.5 rounded-lg text-xs hover:bg-slate-200 dark:hover:bg-slate-700 no-print ${isFlagged ? 'text-amber-500' : 'text-slate-400'}" title="Gắn cờ">🚩</button>
+                <div class="flex items-center gap-1 no-print">
+                    ${renderReportButton(ref.topicId, 'tf', ref.num)}
+                    <button onclick="toggleFlag('${ref.qKey}')" class="p-1.5 rounded-lg text-xs hover:bg-slate-200 dark:hover:bg-slate-700 ${isFlagged ? 'text-amber-500' : 'text-slate-400'}" title="Gắn cờ">🚩</button>
+                </div>
             </div>
 
             <div class="text-sm text-slate-700 dark:text-slate-200 mb-4">${formatRichText(item.text)}</div>
@@ -950,7 +1475,7 @@ function renderExamTfCard(ref, displayNum, exam) {
             <div class="space-y-2.5">
                 ${['a', 'b', 'c', 'd'].map(sub => {
                     const uVal = userAns[sub];
-                    const cVal = item.ans[sub];
+                    const cVal = correctAns[sub];
                     const subNote = item.notes && item.notes[sub] ? item.notes[sub] : '';
 
                     const getBtnStyle = (isTrueBtn) => {
@@ -987,10 +1512,11 @@ function renderExamTfCard(ref, displayNum, exam) {
 function renderExamShortCard(ref, displayNum, exam) {
     const topic = getTopicById(ref.topicId);
     const item = topic.short.find(x => x.num === ref.num);
+    const correctAns = getEffectiveAnswer(ref.topicId, 'short', ref.num);
     const userAns = exam.answers[ref.qKey] || '';
     const graded = exam.submitted;
     const isFlagged = Boolean(state.flags[ref.qKey]);
-    const isCorrect = isShortCorrect(userAns, item.ans);
+    const isCorrect = isShortCorrect(userAns, correctAns);
     const domId = `excard-short-${displayNum}`;
 
     return `
@@ -999,13 +1525,17 @@ function renderExamShortCard(ref, displayNum, exam) {
                 ? (isCorrect ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/30' : 'border-rose-300 dark:border-rose-800 bg-rose-50/40 dark:bg-rose-950/30')
                 : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30'
         }">
-            <div class="flex items-center justify-between gap-2 mb-3">
-                <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div class="flex flex-wrap items-center gap-2">
                     <span class="font-extrabold text-sm sm:text-base text-amber-600 dark:text-amber-400">Câu ${displayNum}</span>
                     ${graded ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">CĐ ${ref.topicId}</span>` : ''}
+                    ${renderOverrideBadge(ref.qKey, 'short', item.unit)}
                     <span class="text-xs text-slate-500 dark:text-slate-400">(Đơn vị: ${item.unit})</span>
                 </div>
-                <button onclick="toggleFlag('${ref.qKey}')" class="p-1.5 rounded-lg text-xs hover:bg-slate-200 dark:hover:bg-slate-700 no-print ${isFlagged ? 'text-amber-500' : 'text-slate-400'}" title="Gắn cờ">🚩</button>
+                <div class="flex items-center gap-1 no-print">
+                    ${renderReportButton(ref.topicId, 'short', ref.num)}
+                    <button onclick="toggleFlag('${ref.qKey}')" class="p-1.5 rounded-lg text-xs hover:bg-slate-200 dark:hover:bg-slate-700 ${isFlagged ? 'text-amber-500' : 'text-slate-400'}" title="Gắn cờ">🚩</button>
+                </div>
             </div>
 
             <div class="text-sm text-slate-800 dark:text-slate-100 mb-3.5">${formatRichText(item.text)}</div>
@@ -1022,10 +1552,10 @@ function renderExamShortCard(ref, displayNum, exam) {
             ${graded ? `
                 <div class="mt-3 p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs space-y-1.5">
                     <div class="font-bold ${isCorrect ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
-                        ${isCorrect ? '✓ Chính xác! (+0,5đ)' : `✕ Đáp án đúng: ${item.ans} (${item.unit})`}
+                        ${isCorrect ? '✓ Chính xác! (+0,5đ)' : `✕ Đáp án đúng: ${correctAns} (${item.unit})`}
                     </div>
                     <div class="text-slate-600 dark:text-slate-300 font-mono bg-slate-50 dark:bg-slate-800/80 px-2.5 py-1.5 rounded-lg">
-                        📐 ${item.explanation}
+                        ${state.answerOverrides[ref.qKey] ? `🔄 Đã cập nhật theo cộng đồng (gốc: ${escapeHtml(String(item.ans))} ${item.unit}). ` : ''}📐 ${item.explanation}
                     </div>
                 </div>
             ` : ''}
@@ -1367,7 +1897,7 @@ function renderPracticeView() {
         } else if (state.partFilter === 'short' && topic.short.length === 0) {
             html += `
                 <div class="surface-card rounded-2xl p-8 text-center text-slate-500">
-                    Chuyên đề 13 hiện chưa có câu hỏi Phần III trong bộ đáp án gốc.
+                    Chuyên đề này hiện chưa có câu hỏi Phần III.
                 </div>
             `;
         }
@@ -1387,7 +1917,8 @@ function renderPracticeView() {
 }
 
 function renderMcqCard(topicId, item, fromDrill) {
-    const [num, correct, questionText, options] = item;
+    const [num, , questionText, options] = item;
+    const correct = getEffectiveAnswer(topicId, 'mcq', num);
     const qKey = getQKey(topicId, 'mcq', num);
     const userAns = state.answers[qKey];
     const graded = fromDrill ? Boolean(state.instantGraded[qKey] && userAns) : isQuestionGraded(topicId, qKey);
@@ -1411,13 +1942,15 @@ function renderMcqCard(topicId, item, fromDrill) {
                     <span class="inline-flex items-center gap-1.5 mr-1.5 align-middle">
                         <span class="font-extrabold text-brand-700 dark:text-brand-400">Câu ${num}.</span>
                         ${fromDrill ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">CĐ ${topicId}</span>` : ''}
+                        ${renderOverrideBadge(qKey, 'mcq')}
                     </span>
                     <span class="font-medium">${escapeHtml(questionText).replace(/\*\*(.*?)\*\*/g, '<strong class="font-extrabold underline decoration-rose-400">$1</strong>')}</span>
                     ${graded && userAns ? (isCorrect
                         ? `<span class="ml-2 inline-block text-xs font-bold text-emerald-600 dark:text-emerald-400">✓ Chính xác</span>`
                         : `<span class="ml-2 inline-block text-xs font-bold text-rose-600 dark:text-rose-400">✕ Đáp án đúng: ${correct}</span>`) : ''}
                 </div>
-                <div class="flex items-center gap-1 shrink-0">
+                <div class="flex items-center gap-1 shrink-0 no-print">
+                    ${renderReportButton(topicId, 'mcq', num)}
                     <button onclick="openNoteModal('${qKey}', 'Ghi chú CĐ ${topicId} - Phần I Câu ${num}')" class="p-1.5 rounded-lg text-xs hover:bg-slate-200 dark:hover:bg-slate-700 ${hasNote ? 'text-brand-600 dark:text-brand-400' : 'text-slate-400'}" title="Ghi chú">${hasNote ? '📝' : '✎'}</button>
                     <button onclick="toggleFlag('${qKey}')" class="p-1.5 rounded-lg text-xs hover:bg-slate-200 dark:hover:bg-slate-700 ${isFlagged ? 'text-amber-500' : 'text-slate-400'}" title="Gắn cờ ôn lại">🚩</button>
                 </div>
@@ -1455,6 +1988,7 @@ function renderMcqCard(topicId, item, fromDrill) {
 
 function renderTfCard(topicId, item, fromDrill) {
     const qKey = getQKey(topicId, 'tf', item.num);
+    const correctAns = getEffectiveAnswer(topicId, 'tf', item.num);
     const userAns = state.answers[qKey] || {};
     const graded = fromDrill ? Boolean(state.instantGraded[qKey]) : isQuestionGraded(topicId, qKey);
     const isFlagged = Boolean(state.flags[qKey]);
@@ -1464,12 +1998,14 @@ function renderTfCard(topicId, item, fromDrill) {
     return `
         <div id="qcard-${qKey}" class="question-card rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
                     <span class="font-extrabold text-sm sm:text-base text-sky-700 dark:text-sky-400">${item.label}</span>
                     ${fromDrill ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">CĐ ${topicId}</span>` : ''}
+                    ${renderOverrideBadge(qKey, 'tf')}
                     ${graded ? `<span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${evalRes.correctSubs === 4 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300'}">Đúng ${evalRes.correctSubs}/4 ý (${evalRes.score}đ)</span>` : ''}
                 </div>
-                <div class="flex items-center gap-1">
+                <div class="flex items-center gap-1 no-print">
+                    ${renderReportButton(topicId, 'tf', item.num)}
                     <button onclick="openNoteModal('${qKey}', 'Ghi chú CĐ ${topicId} - Phần II ${item.label}')" class="p-1.5 rounded-lg text-xs hover:bg-slate-200 dark:hover:bg-slate-700 ${hasNote ? 'text-brand-600' : 'text-slate-400'}" title="Ghi chú">${hasNote ? '📝' : '✎'}</button>
                     <button onclick="toggleFlag('${qKey}')" class="p-1.5 rounded-lg text-xs hover:bg-slate-200 dark:hover:bg-slate-700 ${isFlagged ? 'text-amber-500' : 'text-slate-400'}" title="Gắn cờ">🚩</button>
                 </div>
@@ -1480,7 +2016,7 @@ function renderTfCard(topicId, item, fromDrill) {
             <div class="space-y-2.5">
                 ${['a', 'b', 'c', 'd'].map(sub => {
                     const uVal = userAns[sub];
-                    const cVal = item.ans[sub];
+                    const cVal = correctAns[sub];
                     const subNote = item.notes && item.notes[sub] ? item.notes[sub] : '';
 
                     const getBtnStyle = (isTrueBtn) => {
@@ -1517,11 +2053,12 @@ function renderTfCard(topicId, item, fromDrill) {
 
 function renderShortCard(topicId, item, fromDrill) {
     const qKey = getQKey(topicId, 'short', item.num);
+    const correctAns = getEffectiveAnswer(topicId, 'short', item.num);
     const userAns = state.answers[qKey] || '';
     const graded = fromDrill ? Boolean(state.instantGraded[qKey]) : isQuestionGraded(topicId, qKey);
     const isFlagged = Boolean(state.flags[qKey]);
     const hasNote = Boolean(state.notes[qKey]);
-    const isCorrect = isShortCorrect(userAns, item.ans);
+    const isCorrect = isShortCorrect(userAns, correctAns);
 
     return `
         <div id="qcard-${qKey}" class="question-card rounded-2xl p-4 sm:p-5 border ${
@@ -1529,13 +2066,15 @@ function renderShortCard(topicId, item, fromDrill) {
                 ? (isCorrect ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/30' : 'border-rose-300 dark:border-rose-800 bg-rose-50/40 dark:bg-rose-950/30')
                 : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30'
         }">
-            <div class="flex items-center justify-between gap-2 mb-3">
-                <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div class="flex flex-wrap items-center gap-2">
                     <span class="font-extrabold text-sm sm:text-base text-amber-600 dark:text-amber-400">Câu ${item.num}</span>
                     ${fromDrill ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">CĐ ${topicId}</span>` : ''}
+                    ${renderOverrideBadge(qKey, 'short', item.unit)}
                     <span class="text-xs text-slate-500 dark:text-slate-400">(Đơn vị: ${item.unit})</span>
                 </div>
-                <div class="flex items-center gap-1">
+                <div class="flex items-center gap-1 no-print">
+                    ${renderReportButton(topicId, 'short', item.num)}
                     <button onclick="openNoteModal('${qKey}', 'Ghi chú CĐ ${topicId} - Phần III Câu ${item.num}')" class="p-1.5 rounded-lg text-xs hover:bg-slate-200 dark:hover:bg-slate-700 ${hasNote ? 'text-brand-600' : 'text-slate-400'}" title="Ghi chú">${hasNote ? '📝' : '✎'}</button>
                     <button onclick="toggleFlag('${qKey}')" class="p-1.5 rounded-lg text-xs hover:bg-slate-200 dark:hover:bg-slate-700 ${isFlagged ? 'text-amber-500' : 'text-slate-400'}" title="Gắn cờ">🚩</button>
                 </div>
@@ -1563,10 +2102,10 @@ function renderShortCard(topicId, item, fromDrill) {
             ${graded ? `
                 <div class="mt-3 p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs space-y-1.5">
                     <div class="font-bold ${isCorrect ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
-                        ${isCorrect ? '✓ Chính xác!' : `✕ Đáp án đúng: ${item.ans} (${item.unit})`}
+                        ${isCorrect ? '✓ Chính xác!' : `✕ Đáp án đúng: ${correctAns} (${item.unit})`}
                     </div>
                     <div class="text-slate-600 dark:text-slate-300 font-mono bg-slate-50 dark:bg-slate-800/80 px-2.5 py-1.5 rounded-lg">
-                        📐 ${item.explanation}
+                        ${state.answerOverrides[qKey] ? `🔄 Đã cập nhật theo cộng đồng (gốc: ${escapeHtml(String(item.ans))} ${item.unit}). ` : ''}📐 ${item.explanation}
                     </div>
                 </div>
             ` : ''}
@@ -1952,7 +2491,9 @@ function exportProgress() {
         flags: state.flags,
         notes: state.notes,
         bestStreak: state.bestStreak,
-        examHistory: state.examHistory
+        examHistory: state.examHistory,
+        reports: state.reports,
+        answerOverrides: state.answerOverrides
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -1981,6 +2522,22 @@ function importProgress(event) {
             if (Array.isArray(parsed.examHistory)) {
                 state.examHistory = parsed.examHistory;
                 saveExamStorage();
+            }
+            if (parsed.reports && typeof parsed.reports === 'object') {
+                Object.keys(parsed.reports).forEach(qKey => {
+                    const incoming = parsed.reports[qKey];
+                    if (!Array.isArray(incoming)) return;
+                    if (!Array.isArray(state.reports[qKey])) state.reports[qKey] = [];
+                    const existingUsers = new Set(state.reports[qKey].map(r => r.userKey));
+                    incoming.forEach(r => {
+                        if (r && r.userKey && !existingUsers.has(r.userKey)) {
+                            state.reports[qKey].push(r);
+                            existingUsers.add(r.userKey);
+                        }
+                    });
+                    recomputeReportOverride(qKey);
+                });
+                saveReportStorage();
             }
             refreshAllUI();
             showToast('Đã khôi phục tiến độ học tập thành công!', 'success');
@@ -2055,10 +2612,16 @@ window.onload = function () {
     loadTheme();
     loadFromLocalStorage();
     loadExamStorage();
+    loadUserStorage();
+    loadReportStorage();
+    updateHeaderUserUI();
     populateMistakeTopicFilter();
     updateCalcInputs();
     if (state.currentExam && !state.currentExam.submitted) {
         startExamTimer();
     }
     refreshAllUI();
+    if (!state.username || !state.disclaimerAccepted) {
+        showWelcomeModal();
+    }
 };
