@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="vi" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GeoMaster 12 — Luyện Tập Địa Lí 12 Thông Minh</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace']
+                    },
+                    colors: {
+                        brand: {
+                            50: '#ecfdf5',
+                            100: '#d1fae5',
+                            200: '#a7f3d0',
+                            300: '#6ee7b7',
+                            400: '#34d399',
+                            500: '#10b981',
+                            600: '#059669',
+                            700: '#047857',
+                            800: '#065f46',
+                            900: '#064e3b',
+                            950: '#022c22',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-slate-50 text-slate-800 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Custom Confirm Modal -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-800 animate-slide-in">
+            <h3 id="confirm-title" class="text-lg font-bold text-slate-900 dark:text-white mb-2">Xác nhận</h3>
+            <p id="confirm-message" class="text-sm text-slate-600 dark:text-slate-300 mb-6 leading-relaxed"></p>
+            <div class="flex justify-end gap-2.5">
+                <button id="confirm-cancel" class="px-4 py-2 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">Hủy bỏ</button>
+                <button id="confirm-ok" class="px-4 py-2 rounded-xl text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">Đồng ý</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Geo Calculator Modal -->
+    <div id="calc-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-lg w-full border border-slate-200 dark:border-slate-800 overflow-hidden animate-slide-in">
+            <div class="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/50">
+                <div class="flex items-center gap-3">
+                    <span class="w-9 h-9 rounded-xl bg-brand-100 dark:bg-brand-900/50 text-brand-600 dark:text-brand-400 flex items-center justify-center text-lg shadow-sm">🧮</span>
+                    <div>
+                        <h3 class="font-bold text-slate-900 dark:text-white text-base">Máy Tính Công Thức Địa Lí</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Hỗ trợ tính nhanh Phần III (Trả lời ngắn)</p>
+                    </div>
+                </div>
+                <button onclick="toggleModal('calc-modal', false)" class="w-8 h-8 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center transition">✕</button>
+            </div>
+            <div class="p-5 space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Chọn công thức nhanh</label>
+                    <select id="calc-formula" onchange="updateCalcInputs()" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2.5 text-sm font-medium focus:ring-2 focus:ring-brand-500 outline-none">
+                        <option value="ratio">Tỉ trọng (%) = (Thành phần / Tổng) × 100</option>
+                        <option value="growth">Tốc độ tăng / Giảm (%) = ((Sau - Trước) / Trước) × 100</option>
+                        <option value="density">Mật độ dân số (người/km²) = Dân số / Diện tích</option>
+                        <option value="yield">Năng suất (tạ/ha) = (Sản lượng (tấn) × 10) / Diện tích (ha)</option>
+                        <option value="temp_alt">Nhiệt độ theo độ cao = T₀ - (Độ cao / 100) × 0.6</option>
+                        <option value="free">Biểu thức tự do (VD: (36564.7 - 26460.5)/26460.5*100)</option>
+                    </select>
+                </div>
+                <div id="calc-inputs" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+                <button onclick="runGeoCalc()" class="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-sm transition">Tính kết quả</button>
+                <div id="calc-result-box" class="hidden rounded-xl bg-brand-50 dark:bg-brand-900/30 border border-brand-200 dark:border-brand-800 p-4 text-center">
+                    <div class="text-xs text-brand-700 dark:text-brand-300 font-medium mb-1">Kết quả làm tròn (1 chữ số thập phân)</div>
+                    <div id="calc-result-val" class="text-2xl font-extrabold font-mono text-brand-700 dark:text-brand-400"></div>
+                    <div id="calc-result-exact" class="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Note Modal -->
+    <div id="note-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-800 animate-slide-in">
+            <h3 id="note-modal-title" class="text-base font-bold text-slate-900 dark:text-white mb-1">Ghi chú câu hỏi</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">Lưu lại mẹo nhớ, từ khóa hoặc lý do bạn từng làm sai câu này.</p>
+            <textarea id="note-textarea" rows="4" placeholder="VD: Chú ý đề hỏi 'không đúng', nhớ mùa mưa Hà Nội từ tháng 5 - 10..." class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-3 text-sm focus:ring-2 focus:ring-brand-500 outline-none mb-4"></textarea>
+            <div class="flex justify-end gap-2">
+                <button onclick="toggleModal('note-modal', false)" class="px-4 py-2 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">Đóng</button>
+                <button onclick="saveNote()" class="px-4 py-2 rounded-xl text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">Lưu ghi chú</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Navigation Bar -->
+    <header class="app-header sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800/80">
+        <div class="max-w-[1600px] mx-auto px-3 sm:px-5 h-16 flex items-center justify-between gap-2">
+            <!-- Left: Mobile menu + Brand -->
+            <div class="flex items-center gap-2.5">
+                <button onclick="toggleMobileSidebar()" class="lg:hidden p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition" aria-label="Menu">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                </button>
+                <div class="flex items-center gap-2.5 cursor-pointer" onclick="switchView('practice')">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 via-emerald-500 to-teal-600 text-white flex items-center justify-center font-extrabold text-lg shadow-sm ring-1 ring-white/20">🌏</div>
+                    <div class="leading-tight">
+                        <h1 class="font-extrabold text-base sm:text-lg tracking-tight text-slate-900 dark:text-white">GeoMaster <span class="text-brand-600 dark:text-brand-400">12</span></h1>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">13 Chuyên đề • Tạo đề ngẫu nhiên</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Center: Main View Tabs (Desktop) -->
+            <nav class="hidden md:flex items-center bg-slate-100/90 dark:bg-slate-800/90 p-1 rounded-xl border border-slate-200/70 dark:border-slate-700/70 gap-0.5">
+                <button onclick="switchView('practice')" id="tab-practice" class="nav-tab px-3.5 py-1.5 rounded-lg text-sm font-semibold">📝 Làm bài</button>
+                <button onclick="switchView('exam')" id="tab-exam" class="nav-tab px-3.5 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1.5">
+                    <span>🎲 Tạo đề thi</span>
+                    <span class="px-1.5 py-0.5 text-[10px] rounded-full bg-brand-100 dark:bg-brand-900/60 text-brand-700 dark:text-brand-300 font-bold">24</span>
+                </button>
+                <button onclick="switchView('mistakes')" id="tab-mistakes" class="nav-tab px-3.5 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1.5">
+                    <span>🎯 Luyện câu sai</span>
+                    <span id="badge-mistakes-top" class="px-1.5 py-0.5 text-[10px] rounded-full bg-rose-500 text-white font-bold hidden">0</span>
+                </button>
+                <button onclick="switchView('analytics')" id="tab-analytics" class="nav-tab px-3.5 py-1.5 rounded-lg text-sm font-semibold">📊 Thống kê</button>
+            </nav>
+
+            <!-- Right: Smart Tools -->
+            <div class="flex items-center gap-1.5 sm:gap-2">
+                <!-- Practice Timer Pill -->
+                <div class="hidden sm:flex items-center gap-1.5 bg-slate-100/90 dark:bg-slate-800/90 px-2.5 py-1.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
+                    <span class="text-xs">⏱️</span>
+                    <span id="timer-display" class="font-mono text-xs font-bold text-slate-700 dark:text-slate-200 w-11 text-center">00:00</span>
+                    <button onclick="toggleTimer()" id="timer-toggle-btn" class="text-[11px] w-6 h-6 rounded-lg bg-white dark:bg-slate-700 hover:bg-brand-50 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 shadow-sm flex items-center justify-center transition" title="Bắt đầu / Tạm dừng">▶</button>
+                    <button onclick="resetTimer()" class="text-xs w-6 h-6 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 flex items-center justify-center transition" title="Đặt lại đồng hồ">↺</button>
+                </div>
+
+                <button onclick="toggleModal('calc-modal', true)" class="h-9 px-2.5 sm:px-3 rounded-xl bg-slate-100/90 hover:bg-slate-200 dark:bg-slate-800/90 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition" title="Máy tính Địa lí">
+                    <span>🧮</span><span class="hidden xl:inline">Máy tính</span>
+                </button>
+
+                <button onclick="toggleTheme()" id="theme-btn" class="w-9 h-9 rounded-xl bg-slate-100/90 hover:bg-slate-200 dark:bg-slate-800/90 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 flex items-center justify-center transition" title="Chế độ Sáng / Tối">🌙</button>
+            </div>
+        </div>
+
+        <!-- Mobile Sub Navigation -->
+        <div class="md:hidden flex border-t border-slate-200/80 dark:border-slate-800/80 bg-white/95 dark:bg-slate-900/95 px-2 py-1.5 gap-1">
+            <button onclick="switchView('practice')" id="mob-tab-practice" class="flex-1 py-1.5 rounded-lg text-[11px] font-semibold text-center transition">📝 Làm bài</button>
+            <button onclick="switchView('exam')" id="mob-tab-exam" class="flex-1 py-1.5 rounded-lg text-[11px] font-semibold text-center transition">🎲 Tạo đề</button>
+            <button onclick="switchView('mistakes')" id="mob-tab-mistakes" class="flex-1 py-1.5 rounded-lg text-[11px] font-semibold text-center transition flex items-center justify-center gap-1">
+                <span>🎯 Câu sai</span>
+                <span id="badge-mistakes-mob" class="px-1.5 py-0.2 text-[9px] rounded-full bg-rose-500 text-white font-bold hidden">0</span>
+            </button>
+            <button onclick="switchView('analytics')" id="mob-tab-analytics" class="flex-1 py-1.5 rounded-lg text-[11px] font-semibold text-center transition">📊 Thống kê</button>
+        </div>
+    </header>
+
+    <!-- Main Layout -->
+    <div class="max-w-[1600px] w-full mx-auto flex-1 flex relative">
+
+        <!-- Mobile Sidebar Backdrop -->
+        <div id="sidebar-backdrop" onclick="toggleMobileSidebar(false)" class="fixed inset-0 bg-slate-900/50 z-30 hidden lg:hidden backdrop-blur-xs"></div>
+
+        <!-- Left Sidebar: 13 Topics List -->
+        <aside id="sidebar" class="fixed lg:sticky top-16 left-0 z-40 lg:z-10 w-72 sm:w-80 h-[calc(100vh-4rem)] bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-r border-slate-200/80 dark:border-slate-800/80 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-in-out shrink-0">
+            <div class="p-4 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between">
+                <div>
+                    <h2 class="font-bold text-xs text-slate-900 dark:text-white uppercase tracking-wider">13 Chuyên Đề</h2>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5" id="sidebar-summary">Tổng số câu hỏi chuẩn</p>
+                </div>
+                <button onclick="toggleMobileSidebar(false)" class="lg:hidden w-8 h-8 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center">✕</button>
+            </div>
+
+            <!-- Quick CTA to Random Exam inside Sidebar -->
+            <div class="p-3 pb-1">
+                <button onclick="switchView('exam'); toggleMobileSidebar(false);" class="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-brand-600 to-teal-600 hover:from-brand-700 hover:to-teal-700 text-white text-xs font-bold shadow-sm flex items-center justify-center gap-2 transition">
+                    <span>🎲</span>
+                    <span>Tạo đề thi (16 TN • 4 Đ/S • 4 TLN)</span>
+                </button>
+            </div>
+
+            <div id="topic-list" class="flex-1 overflow-y-auto p-3 space-y-1.5">
+                <!-- Topics injected via JS -->
+            </div>
+
+            <!-- Export / Import Backup -->
+            <div class="p-3 border-t border-slate-200/80 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-900/60 flex gap-2">
+                <button onclick="exportProgress()" class="flex-1 py-2 px-3 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">💾 Xuất file</button>
+                <label class="flex-1 py-2 px-3 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-center cursor-pointer transition">
+                    📂 Nhập file
+                    <input type="file" accept=".json" onchange="importProgress(event)" class="hidden">
+                </label>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="flex-1 min-w-0 p-3 sm:p-6 lg:p-8">
+
+            <!-- ========================================================= -->
+            <!-- VIEW 1: PRACTICE / TOPIC VIEW                             -->
+            <!-- ========================================================= -->
+            <section id="view-practice" class="space-y-6 animate-slide-in">
+                <!-- Topic Header & Mode Controls -->
+                <div class="surface-card rounded-2xl p-5 sm:p-6">
+                    <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+                        <div>
+                            <div class="flex flex-wrap items-center gap-2 mb-1.5">
+                                <span id="current-topic-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300">Chuyên đề 1</span>
+                                <span id="topic-status-pill" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Chưa nộp bài</span>
+                            </div>
+                            <h2 id="current-topic-title" class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">Vị trí địa lí và phạm vi lãnh thổ</h2>
+                        </div>
+
+                        <!-- Mode Switcher & Actions -->
+                        <div class="flex flex-wrap items-center gap-2">
+                            <div class="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200/70 dark:border-slate-700/70">
+                                <button onclick="setPracticeMode('exam')" id="mode-exam-btn" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition">📝 Thi thử</button>
+                                <button onclick="setPracticeMode('instant')" id="mode-instant-btn" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition">⚡ Chấm tức thì</button>
+                            </div>
+                            <button onclick="gradeCurrentTopic()" id="btn-submit-topic" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-sm transition">
+                                ✓ Nộp & Chấm điểm
+                            </button>
+                            <button onclick="confirmResetTopic()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold transition" title="Làm lại chuyên đề này">
+                                ↺ Làm lại
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Progress Bar & Part Filters -->
+                    <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex flex-wrap gap-1.5" id="part-filters">
+                            <button onclick="setPartFilter('all')" data-filter="all" class="filter-pill px-3 py-1.5 rounded-xl text-xs font-semibold transition">Tất cả</button>
+                            <button onclick="setPartFilter('mcq')" data-filter="mcq" class="filter-pill px-3 py-1.5 rounded-xl text-xs font-semibold transition">Phần I: ABCD</button>
+                            <button onclick="setPartFilter('tf')" data-filter="tf" class="filter-pill px-3 py-1.5 rounded-xl text-xs font-semibold transition">Phần II: Đúng - Sai</button>
+                            <button onclick="setPartFilter('short')" data-filter="short" class="filter-pill px-3 py-1.5 rounded-xl text-xs font-semibold transition">Phần III: Trả lời ngắn</button>
+                            <button onclick="setPartFilter('flagged')" data-filter="flagged" class="filter-pill px-3 py-1.5 rounded-xl text-xs font-semibold transition">🚩 Đã gắn cờ</button>
+                        </div>
+                        <div class="flex items-center gap-3 min-w-[190px]">
+                            <div class="flex-1 h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                                <div id="topic-progress-bar" class="h-full bg-gradient-to-r from-brand-500 to-teal-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                            <span id="topic-progress-text" class="text-xs font-bold font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap">0/0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Score Summary Banner (Shown after grading) -->
+                <div id="result-banner" class="hidden bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-950 text-white rounded-2xl p-5 sm:p-6 shadow-lg border border-slate-700/80 animate-slide-in">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div class="flex items-center gap-4">
+                            <div class="w-16 h-16 rounded-2xl bg-brand-500/20 border-2 border-brand-400 flex flex-col items-center justify-center shrink-0">
+                                <span id="res-score-10" class="text-2xl font-extrabold font-mono text-brand-300">0.0</span>
+                                <span class="text-[10px] uppercase tracking-wider text-brand-200">Thang 10</span>
+                            </div>
+                            <div>
+                                <h3 class="text-lg font-bold flex flex-wrap items-center gap-2">Kết quả Chuyên đề <span id="res-grade-badge" class="text-xs px-2.5 py-0.5 rounded-full bg-brand-500 text-white">Tốt</span></h3>
+                                <p id="res-detail-text" class="text-sm text-slate-300 mt-0.5">Phần I: 0/0 • Phần II: 0/0 ý • Phần III: 0/0</p>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <button onclick="switchView('mistakes')" id="btn-drill-mistakes-banner" class="px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-sm font-bold shadow-sm transition">
+                                🎯 Luyện lại câu sai
+                            </button>
+                            <button onclick="nextTopic()" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-sm font-semibold transition">
+                                Chuyên đề tiếp →
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Questions + Right Navigator Grid -->
+                <div class="flex flex-col xl:flex-row gap-6 items-start">
+                    <!-- Questions Stream -->
+                    <div id="questions-container" class="flex-1 w-full space-y-6">
+                        <!-- Injected dynamically -->
+                    </div>
+
+                    <!-- Sticky Question Navigator -->
+                    <div class="w-full xl:w-72 shrink-0 xl:sticky xl:top-20 surface-card rounded-2xl p-4">
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="font-bold text-sm text-slate-900 dark:text-white">Bảng điều hướng</h3>
+                            <span class="text-[11px] text-slate-500 dark:text-slate-400">Click nhảy tới câu</span>
+                        </div>
+                        <div id="question-navigator" class="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
+                            <!-- Injected dynamically -->
+                        </div>
+                        <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                            <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-emerald-500"></span> Đúng</div>
+                            <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-rose-500"></span> Sai</div>
+                            <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-sky-500"></span> Đã chọn</div>
+                            <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded border-2 border-amber-400"></span> Gắn cờ</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========================================================= -->
+            <!-- VIEW 2: RANDOM EXAM GENERATOR (16 MCQ / 4 TF / 4 SHORT)   -->
+            <!-- ========================================================= -->
+            <section id="view-exam" class="hidden space-y-6 animate-slide-in">
+                <!-- Exam Setup / Generator Card -->
+                <div id="exam-setup-card" class="surface-card rounded-2xl p-5 sm:p-6">
+                    <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
+                        <div class="space-y-2 max-w-2xl">
+                            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300">
+                                <span>🎲</span>
+                                <span>Đề thi ngẫu nhiên chuẩn cấu trúc</span>
+                            </div>
+                            <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">Tạo Đề Thi Địa Lí 12</h2>
+                            <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                                Hệ thống rút ngẫu nhiên không trùng lặp từ ngân hàng câu hỏi gốc (giữ nguyên toàn bộ nội dung đề bài & đáp án):
+                            </p>
+                            <div class="flex flex-wrap gap-2 pt-1">
+                                <span class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70">Phần I: 16 câu trắc nghiệm (4,0đ)</span>
+                                <span class="px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800/70">Phần II: 4 câu đúng - sai (4,0đ)</span>
+                                <span class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70">Phần III: 4 câu trả lời ngắn (2,0đ)</span>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-3 shrink-0 min-w-[230px]">
+                            <div class="w-full">
+                                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Thời gian làm bài</label>
+                                <select id="exam-duration-select" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2.5 text-sm font-semibold focus:ring-2 focus:ring-brand-500 outline-none">
+                                    <option value="2700">45 phút</option>
+                                    <option value="3000" selected>50 phút</option>
+                                    <option value="1800">30 phút (Luyện tốc độ)</option>
+                                    <option value="0">Không giới hạn thời gian</option>
+                                </select>
+                            </div>
+                            <button onclick="requestNewExam()" class="w-full px-5 py-3 rounded-xl bg-gradient-to-r from-brand-600 to-teal-600 hover:from-brand-700 hover:to-teal-700 text-white text-sm font-bold shadow-md hover:shadow-lg transition flex items-center justify-center gap-2">
+                                <span>🎲</span>
+                                <span>Tạo đề thi ngẫu nhiên</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Scope selector -->
+                    <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Phạm vi chuyên đề</span>
+                                <span id="exam-pool-summary" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"></span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button onclick="toggleAllExamTopics(true)" class="text-xs font-semibold text-brand-600 dark:text-brand-400 hover:underline">Chọn tất cả</button>
+                                <span class="text-slate-300 dark:text-slate-700">•</span>
+                                <button onclick="toggleAllExamTopics(false)" class="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:underline">Bỏ chọn</button>
+                            </div>
+                        </div>
+                        <div id="exam-topic-selector" class="flex flex-wrap gap-2">
+                            <!-- Checkboxes injected via JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Active Exam Workspace (Hidden until generated) -->
+                <div id="exam-active-wrap" class="hidden space-y-6">
+                    <!-- Sticky Exam Control Bar -->
+                    <div class="surface-card rounded-2xl p-4 sm:p-5">
+                        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                            <div class="flex flex-wrap items-center gap-3">
+                                <div>
+                                    <div class="flex items-center gap-2 mb-0.5">
+                                        <span id="exam-code-badge" class="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-slate-900 text-white dark:bg-brand-500/20 dark:text-brand-300">ĐỀ #0000</span>
+                                        <span id="exam-status-pill" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-100 text-sky-700 dark:bg-sky-900/50 dark:text-sky-300">Đang làm bài</span>
+                                    </div>
+                                    <h3 class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">Đề thi tổng hợp 24 câu (16 TN • 4 Đ/S • 4 TLN)</h3>
+                                    <p id="exam-meta-text" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5"></p>
+                                </div>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-2 no-print">
+                                <!-- Countdown / Elapsed Timer -->
+                                <div id="exam-timer-pill" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                                    <span class="text-xs">⏱️</span>
+                                    <span id="exam-timer-display" class="font-mono text-sm font-extrabold text-slate-800 dark:text-white min-w-[48px] text-center">50:00</span>
+                                </div>
+                                <button onclick="gradeCurrentExam()" id="btn-submit-exam" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-sm transition">
+                                    ✓ Nộp bài & Chấm điểm
+                                </button>
+                                <button onclick="confirmRetryCurrentExam()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-semibold transition" title="Làm lại đề này">
+                                    ↺ Làm lại
+                                </button>
+                                <button onclick="window.print()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-semibold transition" title="In đề thi">
+                                    🖨️ In đề
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Exam Progress Bar -->
+                        <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-3">
+                            <div class="flex-1 h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                                <div id="exam-progress-bar" class="h-full bg-gradient-to-r from-brand-500 to-teal-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                            </div>
+                            <span id="exam-progress-text" class="text-xs font-bold font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap">0/24 câu (0%)</span>
+                        </div>
+                    </div>
+
+                    <!-- Exam Result Banner -->
+                    <div id="exam-result-banner" class="hidden bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-950 text-white rounded-2xl p-5 sm:p-6 shadow-lg border border-slate-700/80 animate-slide-in">
+                        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                            <div class="flex items-center gap-4">
+                                <div class="w-20 h-20 rounded-2xl bg-brand-500/20 border-2 border-brand-400 flex flex-col items-center justify-center shrink-0">
+                                    <span id="exam-res-score-10" class="text-2xl font-extrabold font-mono text-brand-300">0.00</span>
+                                    <span class="text-[10px] uppercase tracking-wider text-brand-200">Thang 10</span>
+                                </div>
+                                <div>
+                                    <h3 class="text-lg font-bold flex flex-wrap items-center gap-2">
+                                        Kết quả đề thi
+                                        <span id="exam-res-grade-badge" class="text-xs px-2.5 py-0.5 rounded-full bg-brand-500 text-white">Tốt</span>
+                                    </h3>
+                                    <p id="exam-res-detail-text" class="text-sm text-slate-200 mt-1"></p>
+                                    <p id="exam-res-time-text" class="text-xs text-slate-400 mt-0.5"></p>
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap gap-2 no-print">
+                                <button onclick="switchView('mistakes')" class="px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-sm font-bold shadow-sm transition">
+                                    🎯 Luyện câu sai
+                                </button>
+                                <button onclick="requestNewExam(true)" class="px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-bold shadow-sm transition">
+                                    🎲 Tạo đề mới
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Exam Questions + Right Navigator -->
+                    <div class="flex flex-col xl:flex-row gap-6 items-start">
+                        <div id="exam-questions-container" class="flex-1 w-full space-y-6">
+                            <!-- Injected dynamically -->
+                        </div>
+
+                        <div class="w-full xl:w-72 shrink-0 xl:sticky xl:top-20 surface-card rounded-2xl p-4 no-print">
+                            <div class="flex items-center justify-between mb-3">
+                                <h3 class="font-bold text-sm text-slate-900 dark:text-white">Phiếu trả lời</h3>
+                                <span class="text-[11px] font-mono text-slate-500 dark:text-slate-400">24 câu</span>
+                            </div>
+                            <div id="exam-navigator" class="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
+                                <!-- Injected dynamically -->
+                            </div>
+                            <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                                <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-emerald-500"></span> Đúng</div>
+                                <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-rose-500"></span> Sai</div>
+                                <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-sky-500"></span> Đã làm</div>
+                                <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded border-2 border-amber-400"></span> Gắn cờ</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Exam History Card -->
+                <div id="exam-history-card" class="surface-card rounded-2xl p-5 sm:p-6">
+                    <div class="flex items-center justify-between gap-2 mb-4">
+                        <div>
+                            <h3 class="font-bold text-base text-slate-900 dark:text-white">📜 Lịch sử đề thi đã nộp</h3>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Lưu tối đa 20 lần thi gần nhất trên trình duyệt này.</p>
+                        </div>
+                        <button onclick="clearExamHistory()" id="btn-clear-exam-history" class="hidden px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-rose-50 dark:bg-slate-800 dark:hover:bg-rose-950/40 text-slate-600 hover:text-rose-600 dark:text-slate-300 transition">Xóa lịch sử</button>
+                    </div>
+                    <div id="exam-history-list">
+                        <!-- Injected dynamically -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========================================================= -->
+            <!-- VIEW 3: MISTAKE BANK & SMART DRILL VIEW                   -->
+            <!-- ========================================================= -->
+            <section id="view-mistakes" class="hidden space-y-6 animate-slide-in">
+                <div class="surface-card rounded-2xl p-5 sm:p-6">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div>
+                            <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                                🎯 Kho Câu Sai & Ôn Luyện Thông Minh
+                            </h2>
+                            <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                                Mọi câu bạn làm sai trên tất cả 13 chuyên đề và đề thi ngẫu nhiên đều được tự động gom về đây. Làm lại đúng để khắc phục!
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <select id="mistake-topic-filter" onchange="renderMistakesView()" class="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-brand-500">
+                                <option value="all">Tất cả 13 chuyên đề</option>
+                            </select>
+                            <button onclick="clearMasteredMistakes()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm transition">
+                                ✨ Dọn câu đã khắc phục
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Mistake Sub-tabs -->
+                    <div class="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex gap-2">
+                        <button onclick="setMistakeTab('wrong')" id="mtab-wrong" class="px-4 py-2 rounded-xl text-xs font-bold transition">❌ Câu làm sai (<span id="count-wrong-tab">0</span>)</button>
+                        <button onclick="setMistakeTab('flagged')" id="mtab-flagged" class="px-4 py-2 rounded-xl text-xs font-bold transition">🚩 Câu đã gắn cờ (<span id="count-flagged-tab">0</span>)</button>
+                    </div>
+                </div>
+
+                <div id="mistakes-list" class="space-y-4">
+                    <!-- Injected dynamically -->
+                </div>
+            </section>
+
+            <!-- ========================================================= -->
+            <!-- VIEW 4: ANALYTICS DASHBOARD                               -->
+            <!-- ========================================================= -->
+            <section id="view-analytics" class="hidden space-y-6 animate-slide-in">
+                <!-- Top KPI Cards -->
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div class="surface-card p-5 rounded-2xl">
+                        <div class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Tổng câu đã làm</div>
+                        <div id="stat-total-answered" class="text-3xl font-extrabold font-mono text-slate-900 dark:text-white mt-1.5">0</div>
+                        <div id="stat-total-questions" class="text-xs text-slate-400 mt-1">trên tổng số 0 câu</div>
+                    </div>
+                    <div class="surface-card p-5 rounded-2xl">
+                        <div class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Độ chính xác chung</div>
+                        <div id="stat-accuracy" class="text-3xl font-extrabold font-mono text-brand-600 dark:text-brand-400 mt-1.5">0%</div>
+                        <div class="text-xs text-slate-400 mt-1">Tính trên các câu đã chấm</div>
+                    </div>
+                    <div class="surface-card p-5 rounded-2xl">
+                        <div class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Câu sai cần ôn</div>
+                        <div id="stat-wrong-count" class="text-3xl font-extrabold font-mono text-rose-500 mt-1.5">0</div>
+                        <div class="text-xs text-slate-400 mt-1">Đang chờ khắc phục</div>
+                    </div>
+                    <div class="surface-card p-5 rounded-2xl">
+                        <div class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Chuỗi đúng tốt nhất</div>
+                        <div id="stat-best-streak" class="text-3xl font-extrabold font-mono text-amber-500 mt-1.5">0 🔥</div>
+                        <div class="text-xs text-slate-400 mt-1">Hiện tại: <span id="stat-cur-streak" class="font-mono font-bold">0</span></div>
+                    </div>
+                </div>
+
+                <!-- Performance by Question Type & Smart Recommendation -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="lg:col-span-2 surface-card p-6 rounded-2xl">
+                        <h3 class="font-bold text-base text-slate-900 dark:text-white mb-4">Tiến độ & Độ chính xác theo 13 Chuyên đề</h3>
+                        <div id="analytics-topic-bars" class="space-y-3.5">
+                            <!-- Bars injected via JS -->
+                        </div>
+                    </div>
+                    <div class="space-y-6">
+                        <div class="surface-card p-6 rounded-2xl">
+                            <h3 class="font-bold text-base text-slate-900 dark:text-white mb-4">Phân tích theo dạng bài</h3>
+                            <div id="analytics-type-bars" class="space-y-4">
+                                <!-- Type stats -->
+                            </div>
+                        </div>
+                        <div class="bg-gradient-to-br from-brand-600 via-emerald-600 to-teal-700 text-white p-6 rounded-2xl shadow-md">
+                            <h3 class="font-bold text-base mb-2 flex items-center gap-2">🧠 Gợi ý ôn tập thông minh</h3>
+                            <p id="smart-advice" class="text-sm text-brand-50 leading-relaxed">
+                                Hãy bắt đầu làm Chuyên đề 1, tạo đề thi ngẫu nhiên 24 câu, hoặc chọn chế độ "Chấm tức thì" để hệ thống phân tích điểm mạnh và điểm yếu của bạn!
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- Separate data & application logic -->
+    <script src="data.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,225 @@
+/* =========================================================================
+   GeoMaster 12 — Modern UI Stylesheet
+   ========================================================================= */
+
+:root {
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+body {
+    font-family: var(--font-sans);
+    background-image:
+        radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.06) 0px, transparent 50%),
+        radial-gradient(at 100% 0%, rgba(14, 165, 233, 0.05) 0px, transparent 45%);
+    background-attachment: fixed;
+}
+
+.dark body {
+    background-color: #090e1a;
+    background-image:
+        radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.08) 0px, transparent 50%),
+        radial-gradient(at 100% 0%, rgba(20, 184, 166, 0.06) 0px, transparent 45%);
+}
+
+.font-mono {
+    font-family: var(--font-mono);
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+}
+.dark ::-webkit-scrollbar-thumb {
+    background: #334155;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+    background: #475569;
+}
+
+/* Surface elevations */
+.surface-card {
+    background: rgba(255, 255, 255, 0.96);
+    border: 1px solid rgba(226, 232, 240, 0.9);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px -4px rgba(15, 23, 42, 0.05);
+}
+.dark .surface-card {
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid rgba(51, 65, 85, 0.65);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 24px -8px rgba(0, 0, 0, 0.4);
+}
+
+/* Animations */
+@keyframes slideIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+.animate-slide-in {
+    animation: slideIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes pulseSoft {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.65; }
+}
+.animate-pulse-soft {
+    animation: pulseSoft 1.5s ease-in-out infinite;
+}
+
+/* Interactive option buttons */
+.opt-btn {
+    transition: all 0.16s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.opt-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+}
+.opt-btn:active:not(:disabled) {
+    transform: scale(0.985);
+}
+
+/* Question card subtle hover */
+.question-card {
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+/* Navigator button transitions */
+.nav-qbtn {
+    transition: all 0.14s ease;
+}
+.nav-qbtn:hover {
+    transform: translateY(-1px);
+}
+
+/* Active navigation tab indicator */
+.nav-tab {
+    position: relative;
+    transition: all 0.18s ease;
+}
+
+/* Data table styling inside questions */
+.geo-table-wrap {
+    overflow-x: auto;
+    margin: 0.85rem 0;
+    border-radius: 0.875rem;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+.dark .geo-table-wrap {
+    border-color: #334155;
+}
+.geo-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8125rem;
+}
+.geo-table th,
+.geo-table td {
+    padding: 0.55rem 0.75rem;
+    border-bottom: 1px solid #e2e8f0;
+    text-align: center;
+}
+.dark .geo-table th,
+.dark .geo-table td {
+    border-color: #334155;
+}
+.geo-table th:first-child,
+.geo-table td:first-child {
+    text-align: left;
+    font-weight: 600;
+}
+.geo-table thead th {
+    background-color: #f1f5f9;
+    font-weight: 700;
+    color: #0f172a;
+}
+.dark .geo-table thead th {
+    background-color: #1e293b;
+    color: #f8fafc;
+}
+.geo-table tbody tr:hover {
+    background-color: rgba(16, 185, 129, 0.04);
+}
+.dark .geo-table tbody tr:hover {
+    background-color: rgba(16, 185, 129, 0.06);
+}
+.geo-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+/* Exam topic checkbox chips */
+.topic-chip input:checked + span {
+    background-color: #ecfdf5;
+    border-color: #10b981;
+    color: #047857;
+}
+.dark .topic-chip input:checked + span {
+    background-color: rgba(16, 185, 129, 0.16);
+    border-color: #34d399;
+    color: #6ee7b7;
+}
+
+/* Glass header */
+.app-header {
+    background: rgba(255, 255, 255, 0.86);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+.dark .app-header {
+    background: rgba(15, 23, 42, 0.84);
+}
+
+/* Highlighted part header accent bars */
+.part-accent-mcq {
+    border-left: 4px solid #10b981;
+}
+.part-accent-tf {
+    border-left: 4px solid #0ea5e9;
+}
+.part-accent-short {
+    border-left: 4px solid #f59e0b;
+}
+
+/* Print support for generated exams */
+@media print {
+    header,
+    #sidebar,
+    #sidebar-backdrop,
+    #toast-container,
+    #exam-setup-card,
+    #exam-history-card,
+    .no-print {
+        display: none !important;
+    }
+    body {
+        background: #fff !important;
+        color: #000 !important;
+    }
+    main {
+        padding: 0 !important;
+        max-width: 100% !important;
+    }
+    .surface-card,
+    .question-card {
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+}
